@@ -1,22 +1,28 @@
 name: Build Router Peak APK
+
 on:
   push:
     branches: [ "main" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip project
+      - name: Unpack uploaded project archive when present
+        shell: bash
         run: |
-          ZIP=$(ls Router-Peak*.zip | sort -V | tail -1)
-          echo "Using: $ZIP"
-          unzip -o "$ZIP" -d project_src
-          PROJ_DIR=$(dirname "$(find project_src -name 'settings.gradle*' | head -n 1)")
-          echo "Found project at: $PROJ_DIR"
-          echo "PROJ_DIR=$PROJ_DIR" >> $GITHUB_ENV
+          set -euo pipefail
+          if [ -f Router-Peak.zip ]; then unzip -o Router-Peak.zip; fi
+          test -f app/routerpeak.keystore
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/java/com/routerpeak/app/RouterBridge.kt
 
       - uses: actions/setup-java@v4
         with:
@@ -28,14 +34,25 @@ jobs:
           gradle-version: '8.4'
 
       - name: Generate Gradle wrapper
-        working-directory: ${{ env.PROJ_DIR }}
-        run: gradle wrapper --gradle-version 8.4
+        run: gradle wrapper --gradle-version 8.4 --distribution-type bin
 
-      - name: Build Debug APK
-        working-directory: ${{ env.PROJ_DIR }}
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Verify toolchain and build signed debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --version
+          ./gradlew clean assembleDebug --no-daemon
+          test -s app/build/outputs/apk/debug/app-debug.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: RouterPeak-APK
-          path: ${{ env.PROJ_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Publish release for in-app update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk RouterPeak.apk
+          gh release create "v$((100 + GITHUB_RUN_NUMBER))" RouterPeak.apk --title "Router Peak 2.1.$GITHUB_RUN_NUMBER" --notes "تحديث جديد" --latest
