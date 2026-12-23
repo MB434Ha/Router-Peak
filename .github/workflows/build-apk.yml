@@ -11,9 +11,10 @@ jobs:
 
       - name: Unzip project
         run: |
-          unzip -o Router-Peak-1.4.0.zip -d project_src
-          ls -la project_src
-          PROJ_DIR=$(find project_src -name "settings.gradle*" -o -name "build.gradle*" | head -n 1 | xargs dirname)
+          ZIP=$(ls Router-Peak*.zip | sort -V | tail -1)
+          echo "Using: $ZIP"
+          unzip -o "$ZIP" -d project_src
+          PROJ_DIR=$(dirname "$(find project_src -name 'settings.gradle*' | head -n 1)")
           echo "Found project at: $PROJ_DIR"
           echo "PROJ_DIR=$PROJ_DIR" >> $GITHUB_ENV
 
